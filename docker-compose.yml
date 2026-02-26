@@ -1,0 +1,52 @@
+version: '3.8'
+
+services:
+  polygon-edge:
+    image: 0xpolygon/polygon-edge:latest
+    command: polygon-edge server --data-dir /data --chain=local --http-address 0.0.0.0:8545 --http-corsdomain "*" --log-level DEBUG --grpc-address 0.0.0.0:9632
+    ports:
+      - "8545:8545"
+      - "9632:9632"
+    volumes:
+      - polygon-data:/data
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8545" ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  hardhat-node:
+    image: ghcr.io/hashgraph/hedera-hardhat-box:latest
+    # or custom hardhat node
+    command: npx hardhat node --hostname 0.0.0.0 --port 8545 --fork localhost:8545
+    ports:
+      - "8546:8545"
+    depends_on:
+      - polygon-edge
+
+  react:
+    build: ./frontend
+    ports:
+      - "3000:3000"
+    depends_on:
+      polygon-edge:
+        condition: service_healthy
+    environment:
+      - VITE_RPC_URL=http://localhost:8545
+      - VITE_CHAIN_ID=31337
+
+  n8n:
+    image: n8nio/n8n
+    ports:
+      - "5678:5678"
+    environment:
+      - N8N_BASIC_AUTH_ACTIVE=true
+      - N8N_BASIC_AUTH_USER=n8n
+      - N8N_BASIC_AUTH_PASSWORD=n8n
+      - WEBHOOK_URL=http://localhost:5678/
+    volumes:
+      - n8n_data:/home/node/.n8n
+
+volumes:
+  polygon-data:
+  n8n_data:
